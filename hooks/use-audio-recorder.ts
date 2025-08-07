@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { useReactMediaRecorder } from "react-media-recorder";
 
 interface AudioRecording {
   url: string;
@@ -49,54 +48,20 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
     isInitializing: false,
   });
 
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const permissionCheckRef = useRef<Promise<boolean> | null>(null);
   const maxRetries = 3;
 
-  // Enhanced media recorder with fallback options
-  const {
-    status,
-    startRecording: startMediaRecording,
-    stopRecording: stopMediaRecording,
-    pauseRecording: pauseMediaRecording,
-    resumeRecording: resumeMediaRecording,
-    mediaBlobUrl,
-    clearBlobUrl,
-    previewStream,
-  } = useReactMediaRecorder({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      sampleRate: 44100,
-    },
-    mediaRecorderOptions: {
-      mimeType: getSupportedMimeType(),
-    },
-    onStart: () => {
-      console.log("🎤 Recording started successfully");
-      setRecordingState(prev => ({ ...prev, isRecording: true, isInitializing: false, error: null }));
-      setError(null);
-    },
-    onStop: (blobUrl, blob) => {
-      if (blob) {
-        const audioRecording: AudioRecording = {
-          url: blobUrl,
-          format: blob.type,
-          size: blob.size,
-          duration: recordingTime * 1000, // Convert to milliseconds
-          blob,
-        };
-        console.log("✅ Recording completed:", audioRecording);
-        setRecording(audioRecording);
-        setRecordingState(prev => ({ ...prev, isRecording: false, isPaused: false }));
-      }
-    },
-
-  });
+  // Check if we're on client side
+  const isClient = typeof window !== "undefined";
 
   // Get supported MIME type with fallbacks
   function getSupportedMimeType(): string {
+    if (!isClient || !MediaRecorder) return 'audio/webm';
+    
     const types = [
       'audio/webm;codecs=opus',
       'audio/webm',
@@ -149,6 +114,8 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
 
   // Check microphone permission
   const checkPermission = useCallback(async (): Promise<boolean> => {
+    if (!isClient) return false;
+    
     if (permissionCheckRef.current) {
       return permissionCheckRef.current;
     }
@@ -174,11 +141,11 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
     })();
 
     return permissionCheckRef.current;
-  }, [handleRecordingError]);
+  }, [handleRecordingError, isClient]);
 
   // Handle recording timer
   useEffect(() => {
-    if (status === "recording") {
+    if (recordingState.isRecording) {
       setRecordingTime(0);
       recordingIntervalRef.current = setInterval(() => {
         setRecordingTime((prev) => {
@@ -200,16 +167,20 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
         recordingIntervalRef.current = null;
       }
     };
-  }, [status]);
+  }, [recordingState.isRecording]);
 
-  // Check permission on mount
+  // Check permission on mount (only on client)
   useEffect(() => {
-    checkPermission();
-  }, [checkPermission]);
+    if (isClient) {
+      checkPermission();
+    }
+  }, [checkPermission, isClient]);
 
-  const isSupported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices && !!navigator.mediaDevices.getUserMedia;
+  const isSupported = isClient && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices && !!navigator.mediaDevices.getUserMedia;
 
   const startRecording = useCallback(async () => {
+    if (!isClient) return;
+    
     try {
       setError(null);
       setRecordingTime(0);
@@ -226,21 +197,74 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
         throw new Error('Microphone permission required');
       }
 
-      await startMediaRecording();
+      // Get media stream
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: 44100,
+        }
+      });
+
+      streamRef.current = stream;
+
+      // Create media recorder
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: getSupportedMimeType(),
+      });
+
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const url = URL.createObjectURL(blob);
+        
+        const audioRecording: AudioRecording = {
+          url,
+          format: blob.type,
+          size: blob.size,
+          duration: recordingTime * 1000, // Convert to milliseconds
+          blob,
+        };
+
+        console.log("✅ Recording completed:", audioRecording);
+        setRecording(audioRecording);
+        setRecordingState(prev => ({ ...prev, isRecording: false, isPaused: false }));
+
+        // Stop all tracks
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      mediaRecorder.start();
+      setRecordingState(prev => ({ ...prev, isRecording: true, isInitializing: false }));
       console.log("🎤 Recording started");
     } catch (err) {
       console.error("❌ Recording start error:", err);
       handleRecordingError(err);
     }
-  }, [startMediaRecording, checkPermission, handleRecordingError]);
+  }, [checkPermission, handleRecordingError, isClient, recordingTime]);
 
   const stopRecording = useCallback(async (): Promise<AudioRecording | null> => {
+    if (!isClient) return null;
+    
     try {
       console.log("🛑 Stopping recording...");
-      stopMediaRecording();
+      const mediaRecorder = mediaRecorderRef.current;
       
-      // Wait a bit for the recording to be processed
-      await new Promise(resolve => setTimeout(resolve, 100));
+      if (mediaRecorder && recordingState.isRecording) {
+        mediaRecorder.stop();
+        
+        // Wait a bit for the recording to be processed
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
       
       return recording;
     } catch (err) {
@@ -249,31 +273,43 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
       setError(errorMessage);
       return null;
     }
-  }, [stopMediaRecording, recording]);
+  }, [recording, recordingState.isRecording, isClient]);
 
   const pauseRecording = useCallback(() => {
+    if (!isClient) return;
+    
     try {
-      pauseMediaRecording();
-      setRecordingState(prev => ({ ...prev, isPaused: true }));
-      console.log("⏸️ Recording paused");
+      const mediaRecorder = mediaRecorderRef.current;
+      if (mediaRecorder && recordingState.isRecording) {
+        mediaRecorder.pause();
+        setRecordingState(prev => ({ ...prev, isPaused: true }));
+        console.log("⏸️ Recording paused");
+      }
     } catch (err) {
       console.error("❌ Recording pause error:", err);
       handleRecordingError(err);
     }
-  }, [pauseMediaRecording, handleRecordingError]);
+  }, [recordingState.isRecording, handleRecordingError, isClient]);
 
   const resumeRecording = useCallback(() => {
+    if (!isClient) return;
+    
     try {
-      resumeMediaRecording();
-      setRecordingState(prev => ({ ...prev, isPaused: false }));
-      console.log("▶️ Recording resumed");
+      const mediaRecorder = mediaRecorderRef.current;
+      if (mediaRecorder && recordingState.isPaused) {
+        mediaRecorder.resume();
+        setRecordingState(prev => ({ ...prev, isPaused: false }));
+        console.log("▶️ Recording resumed");
+      }
     } catch (err) {
       console.error("❌ Recording resume error:", err);
       handleRecordingError(err);
     }
-  }, [resumeMediaRecording, handleRecordingError]);
+  }, [recordingState.isPaused, handleRecordingError, isClient]);
 
   const retryRecording = useCallback(async () => {
+    if (!isClient) return;
+    
     const currentRetryCount = recordingState.retryCount;
     
     if (currentRetryCount >= maxRetries) {
@@ -293,7 +329,7 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
     await new Promise(resolve => setTimeout(resolve, 1000));
     
     await startRecording();
-  }, [recordingState.retryCount, maxRetries, startRecording]);
+  }, [recordingState.retryCount, maxRetries, startRecording, isClient]);
 
   const clearRecording = useCallback(() => {
     if (recording?.url) {
@@ -310,11 +346,10 @@ export const useAudioRecorder = (): UseAudioRecorderReturn => {
       retryCount: 0,
       isInitializing: false,
     });
-    clearBlobUrl();
-  }, [recording, clearBlobUrl]);
+  }, [recording]);
 
   return {
-    isRecording: status === "recording",
+    isRecording: recordingState.isRecording,
     recording,
     error,
     recordingTime,

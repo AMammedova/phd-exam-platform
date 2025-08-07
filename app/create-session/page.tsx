@@ -1,4 +1,4 @@
-import CreateSessionButton from "@/components/create-session-button"
+import CreateSessionButton from "@/components/exam/create-session-button"
 
 export default function CreateSessionPage() {
   return (
