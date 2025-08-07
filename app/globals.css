@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 254 254 254; /* warm-white */
+    --foreground: 51 65 85; /* slate-700 */
+    --card: 248 249 250; /* gentle-gray */
+    --card-foreground: 51 65 85;
+    --popover: 254 254 254;
+    --popover-foreground: 51 65 85;
+    --primary: 107 155 210; /* calm-blue */
+    --primary-foreground: 254 254 254;
+    --secondary: 240 249 244; /* pastel-green */
+    --secondary-foreground: 34 197 94;
+    --muted: 247 245 243; /* soft-beige */
+    --muted-foreground: 100 116 139;
+    --accent: 232 244 253; /* soft-blue */
+    --accent-foreground: 30 64 175;
+    --destructive: 239 68 68;
+    --destructive-foreground: 254 254 254;
+    --border: 226 232 240;
+    --input: 226 232 240;
+    --ring: 107 155 210;
+    --radius: 1rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer components {
+  .soft-shadow {
+    box-shadow: 0 4px 20px rgba(107, 155, 210, 0.08);
+  }
+
+  .gentle-transition {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .animate-pulse-gentle {
+    animation: pulse-gentle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .animate-wave {
+    animation: wave 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse-gentle {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.8;
+      transform: scale(1.05);
+    }
+  }
+
+  @keyframes wave {
+    0%, 100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  /* Custom color classes */
+  .bg-calm-blue {
+    background-color: rgb(107 155 210);
+  }
+  
+  .bg-sage-green {
+    background-color: rgb(34 197 94);
+  }
+  
+  .bg-pastel-green {
+    background-color: rgb(240 249 244);
+  }
+  
+  .bg-soft-blue {
+    background-color: rgb(232 244 253);
+  }
+  
+  .text-calm-blue {
+    color: rgb(107 155 210);
+  }
+  
+  .text-sage-green {
+    color: rgb(34 197 94);
+  }
+  
+  .border-calm-blue {
+    border-color: rgb(107 155 210);
+  }
+  
+  /* Mobile optimizations */
+  @media (max-width: 768px) {
+    .mobile-padding {
+      padding: 1rem;
+    }
+    
+    .mobile-text-sm {
+      font-size: 0.875rem;
+    }
+    
+    .mobile-button {
+      height: 3rem;
+      font-size: 0.875rem;
+    }
+    
+    .mobile-card {
+      margin-bottom: 1rem;
+      border-radius: 0.75rem;
+    }
+  }
+  
+  /* Touch-friendly interactions */
+  @media (hover: none) and (pointer: coarse) {
+    .touch-target {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    
+    button, 
+    [role="button"] {
+      min-height: 44px;
+    }
+  }
+  
+  /* Improved focus states for accessibility */
+  .focus-ring {
+    @apply focus:outline-none focus:ring-2 focus:ring-calm-blue focus:ring-offset-2;
+  }
+  
+  /* Audio recording specific styles */
+  .recording-pulse {
+    animation: recording-pulse 1s ease-in-out infinite;
+  }
+  
+  @keyframes recording-pulse {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.7;
+      transform: scale(1.1);
+    }
+  }
+  
+  /* Waveform animation */
+  .waveform-bar {
+    animation: waveform 1.5s ease-in-out infinite;
+  }
+  
+  @keyframes waveform {
+    0%, 100% {
+      transform: scaleY(0.2);
+    }
+    25% {
+      transform: scaleY(0.8);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+    75% {
+      transform: scaleY(0.6);
+    }
+  }
+  
+  /* Gradient backgrounds */
+  .bg-soft-beige {
+    background-color: rgb(247 245 243);
+  }
+  
+  .bg-warm-white {
+    background-color: rgb(254 254 254);
+  }
+  
+  .text-warm-orange {
+    color: rgb(251 146 60);
+  }
+  
+  /* Loading states */
+  .skeleton {
+    @apply animate-pulse bg-slate-200 rounded;
+  }
+  
+  .shimmer {
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+  
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+}
